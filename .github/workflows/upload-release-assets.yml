@@ -1,0 +1,35 @@
+name: Upload 1.5.0 release assets
+
+on:
+  push:
+    branches:
+      - release/upload-1.5.0
+
+permissions: {}
+
+jobs:
+  upload:
+    if: github.repository == 'VitisEK/cop-scop-card'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: 0176c3fec7f08ab6efa5f3c1aa5e423bcf6680c1
+          persist-credentials: false
+      - name: Upload the verified files to the existing draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$(gh api repos/VitisEK/cop-scop-card/releases/501301537 --jq '[.tag_name, .draft, .target_commitish, (.assets | length)] | @tsv')" != $'1.5.0\ttrue\t0176c3fec7f08ab6efa5f3c1aa5e423bcf6680c1\t0' ]]; then
+            echo "The expected empty draft release was not found."
+            exit 1
+          fi
+          sha256sum --check <<'CHECKSUMS'
+          2643be399360fa53e992c910cb4cb52b32a554e4200d6e8aba441d6611a4b223  cop-scop-card.js
+          3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986  LICENSE
+          CHECKSUMS
+          gh release upload 1.5.0 cop-scop-card.js LICENSE --repo VitisEK/cop-scop-card
