@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // /config/www/cop-scop-card.js
 // COP/SCOP Card – LTS stats + GUI editor + aux heater + responsive table
 

@@ -311,3 +311,7 @@ Use Node.js 24 and run `npm ci --ignore-scripts`. After editing `cop-scop-card_s
 
 If you run into issues or have a feature request, please open an issue here:
 https://github.com/VitisEK/cop-scop-card/issues
+
+## License
+
+COP/SCOP Card is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). The bundled Lit code retains its BSD 3-Clause license notice.
