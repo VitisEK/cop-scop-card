@@ -35,12 +35,10 @@ It uses Home Assistant's **Long-Term Statistics** to calculate efficiency over d
 ### HACS (Recommended)
 
 1.  Open **HACS** in Home Assistant.
-2.  Go to **Frontend**.
-3.  Click the menu (three dots) in the top right corner -> **Custom repositories**.
-4.  Add the URL of this repository: `https://github.com/VitisEK/cop-scop-card`.
-5.  Select category: **Lovelace**.
-6.  Click **Add** and then install the card.
-7.  Reload resources (or restart HA).
+2.  Open the three-dot menu in the upper right and select **Custom repositories**.
+3.  Enter `https://github.com/VitisEK/cop-scop-card` and select **Dashboard** as the type (**Lovelace** in older HACS versions).
+4.  Click **Add**, open **COP/SCOP Card** in HACS, and download it.
+5.  Reload the Home Assistant page after installation.
 
 ### Manual Installation
 
@@ -49,6 +47,16 @@ It uses Home Assistant's **Long-Term Statistics** to calculate efficiency over d
 3.  Add the resource in **Settings** -> **Dashboards** -> **Three dots** -> **Resources**:
     *   URL: `/local/cop-scop-card.js`
     *   Type: `JavaScript Module`
+
+### Add the card to a dashboard
+
+1.  Open the Home Assistant dashboard where you want to display the card, such as **Overview**.
+2.  Select **Edit dashboard** (the pencil icon, or the three-dot menu on older versions).
+3.  Select **Add card** in the desired view or section, search for **COP/SCOP Card**, and select it.
+4.  Under **Category**, enable the categories you want and select the produced and consumed energy sensors for each. Both sensors need [long-term statistics](https://www.home-assistant.io/integrations/sensor/#state-class).
+5.  Select **Save**, then **Done**.
+
+If the card is missing from the picker, reload Home Assistant and check the dashboard resources under **Settings → Dashboards → ⋮ → Resources**. The Resources menu requires **Advanced mode** in your Home Assistant profile. With the resource loaded, you can also choose the **Manual** card and paste a YAML example below.
 
 ## Usage
 
@@ -127,6 +135,25 @@ categories:
     aux_entity2: sensor.aux_heater_dhw_energy
     aux_included: false
 ```
+
+### DHW tank with separately measured auxiliary heat
+
+If the heat pump's production sensor does not measure heat from the tank's electric heater, enable **Add auxiliary heat missing from the production sensor (COP 1)** for the DHW category, or set `add_aux_heat: true` in YAML.
+
+```yaml
+type: custom:cop-scop-card
+categories:
+  - key: dhw
+    name: Hot Water
+    enabled: true
+    produced_entity: sensor.hp_dhw_produced
+    consumed_entity: sensor.hp_dhw_consumed
+    aux_entity: sensor.tank_heater_energy
+    aux_included: false
+    add_aux_heat: true
+```
+
+By default, `add_aux_heat` is off. When enabled, the card adds the configured auxiliary heaters' electricity use to produced heat, assuming 1 kWh of electricity contributes 1 kWh of heat. Use it when the production sensor excludes heat from all auxiliary heaters configured for that category. Set `aux_included` independently based on whether the main consumption sensor already counts their electricity use.
 
 ### EU class mode (space heating)
 
@@ -213,7 +240,7 @@ categories:
 
 ## Configuration
 
-The card supports the visual editor. Simply add the "COP/SCOP Card" to your dashboard and configure it via the UI.
+The [dashboard instructions](#add-the-card-to-a-dashboard) show how to open the visual editor.
 
 ### YAML Configuration
 
@@ -223,7 +250,7 @@ title: Heat Pump Stats
 mode: single # 'single' or 'table'
 refresh_minutes: 60
 show_classes: true
-class_mode: custom # 'custom', 'eu_space_heating', 'eu_space_heating_lowtemp'
+class_mode: custom # 'none', 'custom', 'eu_space_heating', 'eu_space_heating_lowtemp'
 categories:
   - key: heating
     name: Heating
@@ -235,6 +262,7 @@ categories:
     aux_entity: sensor.aux_heater_energy
     aux_scale: 0.001 # Optional. Same logic for aux entities
     aux_included: false # Set to true if consumed_entity already includes aux_entity
+    add_aux_heat: false # Set to true if produced_entity excludes heat from the auxiliary heater(s)
   - key: dhw
     name: Hot Water
     enabled: true
@@ -251,7 +279,21 @@ categories:
 
 The card normalizes all energy values to `kWh` before computing COP/SCOP. Supported automatic units are `Wh`, `kWh`, and `MWh`. If an entity exposes a different or missing `unit_of_measurement`, you can set `produced_scale`, `consumed_scale`, `aux_scale`, or `aux2_scale` manually.
 
+The card accepts 0–4 decimal places, a refresh interval of 5–240 minutes, and 1–3660 days for the configurable periods. If a sensor needed for a calculation has no long-term statistics, the card displays a dash for the affected COP/SCOP value and lists the missing sensors.
+
+## Development
+
+Use Node.js 24 and run `npm ci --ignore-scripts`. After editing `cop-scop-card_scr.js`, run `npm test` and `npm run build`. The latter bundles Lit into the single `cop-scop-card.js` file installed by HACS. CI runs `npm run check:dist` to verify that this file matches the source and locked dependencies.
+
 ## Changelog
+
+### 1.5.0
+
+* Added optional auxiliary heat estimation at COP 1 when the production sensor does not measure heat from the auxiliary heater.
+* Added dashboard setup instructions and troubleshooting for the card picker.
+* Isolated statistics by card and session, reused matching in-flight Recorder requests, and added backoff after request failures.
+* Corrected labels for custom periods and the setting that hides energy class badges. Missing statistics now show a warning and suppress affected COP/SCOP values.
+* Bundled Lit locally and added reproducible build and regression checks.
 
 ### 1.4.0
 
@@ -269,3 +311,7 @@ The card normalizes all energy values to `kWh` before computing COP/SCOP. Suppor
 
 If you run into issues or have a feature request, please open an issue here:
 https://github.com/VitisEK/cop-scop-card/issues
+
+## License
+
+COP/SCOP Card is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). The bundled Lit code retains its BSD 3-Clause license notice.
