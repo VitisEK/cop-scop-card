@@ -1,21 +1,14 @@
 // /config/www/cop-scop-card.js
 // COP/SCOP Card – LTS stats + GUI editor + aux heater + responsive table
-// v1.4.0 - Added automatic unit normalization to kWh + manual scale overrides
 
 /* eslint-disable no-console */
 
-const CSC_VERSION = "1.4.0";
+const CSC_VERSION = "1.5.0";
 
-// --- Lit loader with CDN fallback ---
-let Lit, __litFromCDN = false;
-try { Lit = await import("lit"); }
-catch {
-  Lit = await import("https://cdn.jsdelivr.net/npm/lit@3/+esm");
-  __litFromCDN = true;
-}
-const { LitElement, html, css, nothing } = Lit;
+import { LitElement, html, css, nothing } from "lit";
+import { styleMap } from "lit/directives/style-map.js";
 
-console.info(`[CSC] COP/SCOP Card v${CSC_VERSION} loaded (Lit: ${__litFromCDN ? "CDN" : "local"})`);
+console.info(`[CSC] COP/SCOP Card v${CSC_VERSION} loaded`);
 
 // -------------------- helpers --------------------
 const fireEvent = (node, type, detail = {}) => {
@@ -66,6 +59,7 @@ const STRINGS = {
     add_aux: "Přídavné topení – entita",
     add_aux2: "Přídavné topení #2 – entita",
     aux_included: "Přídavné topení je již zahrnuto ve spotřebě",
+    add_aux_heat: "Přičíst teplo z přídavného topení, které snímač výroby neměří (COP 1)",
     produced_entity: "Výroba – entita",
     consumed_entity: "Spotřeba – entita",
     produced_scale: "Výroba – scale override do kWh",
@@ -114,6 +108,7 @@ const STRINGS = {
     add_aux: "Aux heater – entity",
     add_aux2: "Aux heater #2 – entity",
     aux_included: "Aux heater already included in consumption",
+    add_aux_heat: "Add auxiliary heat missing from the production sensor (COP 1)",
     produced_entity: "Produced – entity",
     consumed_entity: "Consumed – entity",
     produced_scale: "Produced scale override to kWh",
@@ -156,45 +151,67 @@ const etaToScopThresholds = (etaMap) => {
   return out;
 };
 
-const pickClass = (ratio, thresholdsMap) => {
-  if (!Number.isFinite(ratio) || !thresholdsMap) return null;
-  const entries = Object.entries(thresholdsMap).map(([k, v]) => [k, Number(v)]).filter(([, v]) => Number.isFinite(v)).sort((a, b) => b[1] - a[1]);
-  for (const [cls, thr] of entries) if (ratio >= thr) return cls;
-  return null;
+const classThresholds = (config) => {
+  if (!config.show_classes) return [];
+  let thresholds;
+  switch (config.class_mode) {
+    case "custom": thresholds = config.custom_class_thresholds; break;
+    case "eu_space_heating": thresholds = etaToScopThresholds(EU_TABLE1_ETA_S); break;
+    case "eu_space_heating_lowtemp": thresholds = etaToScopThresholds(EU_TABLE2_ETA_S); break;
+    default: return [];
+  }
+  return Object.entries(thresholds)
+    .map(([cls, value]) => [cls, finiteNumber(value)])
+    .filter(([, threshold]) => threshold != null)
+    .sort((a, b) => b[1] - a[1]);
+};
+
+const pickClass = (ratio, thresholds) => {
+  if (!Number.isFinite(ratio)) return null;
+  return thresholds.find(([, threshold]) => ratio >= threshold)?.[0] ?? null;
 };
 
 const formatNum = (v, precision) => (v == null || !Number.isFinite(v)) ? "—" : Number(v).toFixed(precision);
 const ENERGY_UNIT_FACTORS = { wh: 0.001, kwh: 1, mwh: 1000 };
 const normalizeEnergyUnit = (unit) => String(unit || "").trim().toLowerCase().replace(/\s+/g, "");
-const parseScaleOverride = (value) => {
-  if (value === "" || value == null) return null;
-  const num = Number(value);
-  return Number.isFinite(num) && num > 0 ? num : null;
+const finiteNumber = (value) => {
+  if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
 };
-const scaleToKwh = (value, factor) => (value == null || !Number.isFinite(value)) ? value : value * factor;
+
+const parseScaleOverride = (value) => {
+  const number = finiteNumber(value);
+  return number > 0 ? number : null;
+};
 
 const PERIODS = [
-  { key: "day", label: "24h", kind: "cop", days: 1, group: "hour" },
-  { key: "week", label: "7d", kind: "cop", days: 7, group: "day" },
-  { key: "month", label: "30d", kind: "cop", daysCfg: "month_days", group: "day" },
-  { key: "year", label: "365d", kind: "scop", daysCfg: "year_days", group: "day" },
+  { key: "day", label: "24h", days: 1, group: "hour" },
+  { key: "week", days: 7, group: "day" },
+  { key: "month", daysCfg: "month_days", group: "day" },
+  { key: "year", daysCfg: "year_days", group: "day" },
 ];
 
-const periodStart = (now, cfg, p) => {
-  const oneDayMs = 24 * 60 * 60 * 1000;
-  const days = p.daysCfg ? clampNumber(cfg[p.daysCfg], (p.key === "month" ? 30 : 365)) : p.days;
-  return new Date(now.getTime() - days * oneDayMs);
-};
+const periodDays = (config, period) => period.days ?? config[period.daysCfg];
+const periodLabel = (config, period) =>
+  `${period.key === "year" ? "SCOP" : "COP"} ${period.label ?? `${periodDays(config, period)}d`}`;
 
 const sumChangeFromStats = (points) => {
   if (!Array.isArray(points) || points.length === 0) return null;
-  let hasChange = false, sumChange = 0;
-  for (const p of points) { if (p && p.change != null) { hasChange = true; sumChange += Number(p.change); } }
-  if (hasChange) return sumChange;
-  const first = points[0], last = points[points.length - 1];
-  const a = first?.sum ?? first?.state, b = last?.sum ?? last?.state;
-  const na = Number(a), nb = Number(b);
-  return (Number.isFinite(na) && Number.isFinite(nb)) ? (nb - na) : null;
+  let total = 0;
+  let hasChange = false;
+  for (const point of points) {
+    const change = finiteNumber(point?.change);
+    if (change == null) continue;
+    total += change;
+    hasChange = true;
+  }
+  if (hasChange) return finiteNumber(total);
+  const first = points[0];
+  const last = points.at(-1);
+  const start = finiteNumber(first?.sum) ?? finiteNumber(first?.state);
+  const end = finiteNumber(last?.sum) ?? finiteNumber(last?.state);
+  return points.length > 1 && start != null && end != null ? finiteNumber(end - start) : null;
 };
 
 const DEFAULT_CONFIG = {
@@ -209,14 +226,63 @@ const DEFAULT_CONFIG = {
   ],
 };
 
+const boundedInteger = (value, fallback, min, max) => {
+  const number = finiteNumber(value);
+  return number == null ? fallback : Math.min(max, Math.max(min, Math.trunc(number)));
+};
+
+function normalizeConfig(config = {}) {
+  const options = config ?? {};
+  const defaults = DEFAULT_CONFIG;
+  return {
+    ...defaults, ...options,
+    precision: boundedInteger(options.precision, defaults.precision, 0, 4),
+    refresh_minutes: boundedInteger(options.refresh_minutes, defaults.refresh_minutes, 5, 240),
+    month_days: boundedInteger(options.month_days, defaults.month_days, 1, 3660),
+    year_days: boundedInteger(options.year_days, defaults.year_days, 1, 3660),
+    custom_class_thresholds: { ...defaults.custom_class_thresholds, ...options.custom_class_thresholds },
+    class_colors: { ...defaults.class_colors, ...options.class_colors },
+    class_labels: { ...defaults.class_labels, ...options.class_labels },
+    categories: (Array.isArray(options.categories) ? options.categories : defaults.categories)
+      .map((category, index) => {
+        if (!category || typeof category !== "object") return null;
+        const matching = defaults.categories.find(({ key }) => key === category.key);
+        const fallback = defaults.categories[index];
+        return { enabled: true, key: fallback?.key ?? `category_${index + 1}`, ...matching, ...category,
+          name: category.name ?? matching?.name ?? category.key ?? fallback?.name ?? `Category ${index + 1}` };
+      }).filter(Boolean),
+  };
+}
+
+const pendingStatistics = new WeakMap();
+const DAY_MS = 86400000;
+const FIRST_RETRY_MS = 5000;
+const MAX_RETRY_MS = 300000;
+
+function requestStatistics(hass, request) {
+  const connection = hass.connection;
+  const account = hass.user?.id;
+  if (!connection || !account) return hass.callWS(request);
+
+  let pending = pendingStatistics.get(connection);
+  if (!pending) pendingStatistics.set(connection, pending = new Map());
+  const key = JSON.stringify([account, request]);
+  if (!pending.has(key)) {
+    const result = Promise.resolve().then(() => hass.callWS(request))
+      .finally(() => pending.delete(key));
+    pending.set(key, result);
+  }
+  return pending.get(key);
+}
+
 // -------------------- CARD --------------------
 class CopScopCard extends LitElement {
   static get properties() {
-    return { hass: {}, _config: { state: true }, _data: { state: true }, _error: { state: true }, _warning: { state: true }, _loading: { state: true }, _lastFetch: { state: true }, _selectedKey: { state: true }, _w: { state: true } };
+    return { hass: { noAccessor: true }, _config: { state: true }, _data: { state: true }, _error: { state: true }, _warnings: { state: true }, _loading: { state: true }, _selectedKey: { state: true } };
   }
 
   static getConfigElement() { return document.createElement("cop-scop-card-editor"); }
-  static getStubConfig() { return { ...DEFAULT_CONFIG }; }
+  static getStubConfig() { return normalizeConfig(); }
 
   static styles = css`
     :host { display: block; color: var(--primary-text-color); }
@@ -259,41 +325,67 @@ class CopScopCard extends LitElement {
     .mTileVal{ font-size: 1.25rem; font-weight: 900; font-variant-numeric: tabular-nums; }
   `;
 
-  constructor() { super(); this._config = null; this._data = null; this._error = null; this._warning = null; this._loading = false; this._lastFetch = 0; this._selectedKey = "total"; this._w = 9999; this.__ro = null; }
+  constructor() {
+    super();
+    this._config = null;
+    this._data = null;
+    this._error = null;
+    this._warnings = [];
+    this._loading = false;
+    this._generation = 0;
+    this._retryMs = FIRST_RETRY_MS;
+  }
+
+  get hass() { return this._hass; }
+
+  set hass(current) {
+    const previous = this._hass;
+    const sessionChanged = Boolean(previous) !== Boolean(current) ||
+      previous?.connection !== current?.connection || previous?.user?.id !== current?.user?.id;
+    const wasOffline = previous?.connected === false;
+    this._hass = current;
+    if (sessionChanged) this._resetStatistics();
+    if (sessionChanged || wasOffline !== (current?.connected === false)) {
+      this._scheduleRefresh(0);
+    }
+    if (normLang(previous, this._config) !== normLang(current, this._config)) this.requestUpdate();
+  }
 
   setConfig(config) {
-    const cfg = config || {};
-    this._config = {
-      ...DEFAULT_CONFIG, ...cfg,
-      custom_class_thresholds: { ...DEFAULT_CONFIG.custom_class_thresholds, ...(cfg.custom_class_thresholds || {}) },
-      class_colors: { ...DEFAULT_CONFIG.class_colors, ...(cfg.class_colors || {}) },
-      class_labels: { ...DEFAULT_CONFIG.class_labels, ...(cfg.class_labels || {}) },
-      categories: Array.isArray(cfg.categories) ? cfg.categories.map((c, i) => ({ ...(DEFAULT_CONFIG.categories[i] || {}), ...c })) : DEFAULT_CONFIG.categories.map((c) => ({ ...c })),
-    };
-    this._selectedKey = (this._getEnabledCategories()[0]?.key) || "total";
-    this._loadCache();
+    this._config = normalizeConfig(config);
+    this._thresholds = classThresholds(this._config);
+    if (!this._getEnabledCategories().some(({ key }) => key === this._selectedKey)) {
+      this._selectedKey = this._getEnabledCategories()[0]?.key;
+    }
+    this._resetStatistics();
+    this._scheduleRefresh(0);
   }
-
-  _getCacheKey() { return `csc_cache_${(this._config?.title || "default").replace(/\s+/g, '_').toLowerCase()}`; }
-  _loadCache() {
-    try {
-      const cached = localStorage.getItem(this._getCacheKey());
-      if (cached) { const parsed = JSON.parse(cached); this._data = parsed.data; this._lastFetch = parsed.ts || 0; }
-    } catch (e) { console.warn("[CSC] Cache load error", e); }
-  }
-  _saveCache(data) { try { localStorage.setItem(this._getCacheKey(), JSON.stringify({ ts: Date.now(), data })); } catch (e) { console.warn("[CSC] Cache save error", e); } }
 
   connectedCallback() {
     super.connectedCallback();
-    this.updateComplete.then(() => {
-      const host = this.renderRoot?.querySelector(".card");
-      if (!host || this.__ro) return;
-      this.__ro = new ResizeObserver((entries) => { const w = Math.round(entries?.[0]?.contentRect?.width || 0); if (w && w !== this._w) this._w = w; });
-      this.__ro.observe(host);
-    });
+    this._scheduleRefresh(0);
   }
 
-  disconnectedCallback() { this.__ro?.disconnect(); super.disconnectedCallback(); }
+  disconnectedCallback() {
+    this._resetStatistics();
+    super.disconnectedCallback();
+  }
+
+  _resetStatistics() {
+    clearTimeout(this._refreshTimer);
+    this._generation++;
+    this._loading = false;
+    this._retryMs = FIRST_RETRY_MS;
+    this._data = null;
+    this._error = null;
+    this._warnings = [];
+  }
+
+  _scheduleRefresh(delay) {
+    clearTimeout(this._refreshTimer);
+    if (!this.isConnected || !this._config || !this.hass || this.hass.connected === false) return;
+    this._refreshTimer = setTimeout(() => this._fetchStatistics(), delay);
+  }
 
   _getEnabledCategories() { return (this._config?.categories || []).filter((c) => c && c.enabled); }
   _getAllEntityIds() {
@@ -304,80 +396,121 @@ class CopScopCard extends LitElement {
 
   _badge(cls, colorize = true) {
     if (!cls) return nothing;
-    const label = (this._config?.class_labels || DEFAULT_CLASS_LABELS)[cls] || cls;
-    const bg = colorize ? ((this._config?.class_colors || DEFAULT_CLASS_COLORS)[cls] || "#64dd17") : "rgba(255,255,255,0.08)";
-    return html`<span class="badge" style="background:${bg}; color:${colorize ? "rgba(0,0,0,0.85)" : "var(--primary-text-color)"}; border-color:${colorize ? "transparent" : "rgba(255,255,255,0.16)"};">${label}</span>`;
+    const label = this._config.class_labels[cls] || cls;
+    const configured = this._config.class_colors[cls];
+    const backgroundColor = colorize
+      ? (typeof configured === "string" && CSS.supports("color", configured) ? configured : (DEFAULT_CLASS_COLORS[cls] ?? "#64dd17"))
+      : "rgba(255,255,255,0.08)";
+    const styles = {
+      backgroundColor,
+      color: colorize ? "rgba(0,0,0,0.85)" : "var(--primary-text-color)",
+      borderColor: colorize ? "transparent" : "rgba(255,255,255,0.16)",
+    };
+    return html`<span class="badge" style=${styleMap(styles)}>${label}</span>`;
   }
 
   _getEntityScaleMeta(entityId, override) {
-    const manualFactor = parseScaleOverride(override);
-    if (manualFactor != null) return { factor: manualFactor, manual: true, unit: "kWh" };
+    const factor = parseScaleOverride(override);
+    if (factor != null) return { factor };
 
-    const unit = this.hass?.states?.[entityId]?.attributes?.unit_of_measurement;
-    const normalizedUnit = normalizeEnergyUnit(unit);
-    if (normalizedUnit && ENERGY_UNIT_FACTORS[normalizedUnit] != null) {
-      return { factor: ENERGY_UNIT_FACTORS[normalizedUnit], manual: false, unit };
+    const unit = this.hass.states?.[entityId]?.attributes?.unit_of_measurement;
+    const normalized = normalizeEnergyUnit(unit);
+    if (Object.hasOwn(ENERGY_UNIT_FACTORS, normalized)) return { factor: ENERGY_UNIT_FACTORS[normalized] };
+    return { factor: 1, unsupported: Boolean(entityId && unit) };
+  }
+
+  async _fetchStatistics() {
+    if (!this.isConnected || !this.hass || this.hass.connected === false || this._loading) return;
+    const config = this._config;
+    const generation = this._generation;
+    const ids = this._getAllEntityIds().sort();
+    if (ids.length === 0) {
+      this._error = "missing_cfg";
+      return;
     }
 
-    return { factor: 1, manual: false, unit, unsupported: Boolean(unit) };
-  }
-
-  async _fetchIfNeeded() {
-    if (!this.hass || !this._config || this._loading) return;
-    const refreshMs = clampNumber(this._config.refresh_minutes, 60) * 60 * 1000;
-    if (this._data && (Date.now() - this._lastFetch) < refreshMs) return;
-
-    const ids = this._getAllEntityIds();
-    if (ids.length === 0) { this._error = t(this.hass, "missing_cfg", this._config); return; }
-    
-    this._loading = true; this._error = null; this._warning = null;
+    this._loading = true;
+    let delay = config.refresh_minutes * 60000;
     try {
-      const now = new Date();
-      const resultsByPeriod = {};
-      const warnings = new Set();
-      for (const p of PERIODS) {
-        const resp = await this.hass.callWS({ type: "recorder/statistics_during_period", start_time: periodStart(now, this._config, p).toISOString(), end_time: now.toISOString(), statistic_ids: ids, period: p.group, types: ["change", "sum", "state"] });
-        resultsByPeriod[p.key] = { changes: {} };
-        ids.forEach(id => { resultsByPeriod[p.key].changes[id] = sumChangeFromStats(resp?.[id] || []); });
+      // Share identical windows when cards refresh together. Recorder aggregates by bucket.
+      const now = Math.floor(Date.now() / 1000) * 1000;
+      const endTime = new Date(now).toISOString();
+      const changes = {};
+      for (const period of PERIODS) {
+        const response = await requestStatistics(this.hass, {
+          type: "recorder/statistics_during_period",
+          start_time: new Date(now - periodDays(config, period) * DAY_MS).toISOString(),
+          end_time: endTime,
+          statistic_ids: ids,
+          period: period.group,
+          types: ["change", "sum", "state"],
+        });
+        if (generation !== this._generation || !this.isConnected || this.hass.connected === false) return;
+        changes[period.key] = new Map(ids.map(id => [id, sumChangeFromStats(response?.[id])]));
       }
 
-      const categories = {};
-      for (const c of this._getEnabledCategories()) {
-        const cat = { name: c.name, key: c.key, periods: {} };
-        const producedMeta = this._getEntityScaleMeta(c.produced_entity, c.produced_scale);
-        const consumedMeta = this._getEntityScaleMeta(c.consumed_entity, c.consumed_scale);
-        const aux1Meta = this._getEntityScaleMeta(c.aux_entity, c.aux_scale);
-        const aux2Meta = this._getEntityScaleMeta(c.aux_entity2, c.aux2_scale);
-        [[c.produced_entity, producedMeta], [c.consumed_entity, consumedMeta], [c.aux_entity, aux1Meta], [c.aux_entity2, aux2Meta]].forEach(([entityId, meta]) => {
-          if (entityId && meta?.unsupported) warnings.add(entityId);
+      const categories = Object.create(null);
+      const unsupportedUnits = new Set();
+      const missingStats = new Set();
+      for (const category of this._getEnabledCategories()) {
+        const { key, name, produced_entity: producedId, consumed_entity: consumedId,
+          aux_entity: aux1Id, aux_entity2: aux2Id } = category;
+        const entities = [
+          [producedId, category.produced_scale], [consumedId, category.consumed_scale],
+          [aux1Id, category.aux_scale], [aux2Id, category.aux2_scale],
+        ].map(([id, override]) => {
+          const meta = this._getEntityScaleMeta(id, override);
+          if (meta.unsupported) unsupportedUnits.add(id);
+          return { id, ...meta };
         });
-        for (const p of PERIODS) {
-          const res = resultsByPeriod[p.key].changes;
-          const prod = scaleToKwh(res[c.produced_entity], producedMeta.factor);
-          const consMain = scaleToKwh(res[c.consumed_entity], consumedMeta.factor);
-          const aux1 = scaleToKwh(res[c.aux_entity] || 0, aux1Meta.factor);
-          const aux2 = scaleToKwh(res[c.aux_entity2] || 0, aux2Meta.factor);
-          const auxTotal = aux1 + aux2;
-
-          const totalConsForCalc = (consMain != null) ? (c.aux_included ? consMain : (consMain + auxTotal)) : null;
-          const ratio = (prod != null && totalConsForCalc > 0) ? (prod / totalConsForCalc) : null;
-
-          cat.periods[p.key] = { produced_kwh: prod, consumed_kwh: consMain, aux1_kwh: aux1, aux2_kwh: aux2, aux_total_kwh: (res[c.aux_entity] != null || res[c.aux_entity2] != null) ? auxTotal : null, consumed_total_kwh: totalConsForCalc, ratio, unit: "kWh" };
+        const periods = {};
+        for (const period of PERIODS) {
+          const [prod, consMain, aux1, aux2] = entities.map(({ id, factor }) => {
+            if (!id) return null;
+            const value = changes[period.key].get(id);
+            const kwh = value == null ? null : finiteNumber(value * factor);
+            if (kwh == null) missingStats.add(id);
+            return kwh;
+          });
+          const auxComplete = (!aux1Id || aux1 != null) && (!aux2Id || aux2 != null);
+          const auxTotal = auxComplete ? (aux1 ?? 0) + (aux2 ?? 0) : null;
+          const produced = category.add_aux_heat === true
+            ? (prod != null && auxTotal != null ? prod + auxTotal : null) : prod;
+          const consumed = category.aux_included ? consMain
+            : (consMain != null && auxTotal != null ? consMain + auxTotal : null);
+          periods[period.key] = {
+            produced_kwh: produced,
+            consumed_kwh: consMain,
+            aux1_kwh: aux1,
+            aux2_kwh: aux2,
+            aux_total_kwh: aux1Id || aux2Id ? auxTotal : null,
+            consumed_total_kwh: consumed,
+            ratio: produced != null && consumed > 0 ? finiteNumber(produced / consumed) : null,
+            unit: "kWh",
+          };
         }
-        categories[c.key] = cat;
+        categories[key] = { key, name, periods };
       }
       this._data = { categories };
-      this._saveCache(this._data);
-      this._warning = warnings.size ? `${t(this.hass, "unit_warning", this._config)} ${Array.from(warnings).join(", ")}` : null;
-      this._lastFetch = Date.now();
-    } catch (e) { this._error = `Error: ${e?.message || e}`; } finally { this._loading = false; }
+      this._warnings = [["unit_warning", unsupportedUnits], ["stats_warn", missingStats]]
+        .filter(([, ids]) => ids.size);
+      this._error = null;
+      this._retryMs = FIRST_RETRY_MS;
+    } catch (error) {
+      if (generation !== this._generation) return;
+      this._error = error?.message || String(error);
+      delay = this._retryMs;
+      this._retryMs = Math.min(delay * 2, MAX_RETRY_MS);
+    } finally {
+      if (generation === this._generation) {
+        this._loading = false;
+        this._scheduleRefresh(delay);
+      }
+    }
   }
 
-  updated() { this._fetchIfNeeded(); }
-
   _renderTilesForCategory(cat) {
-    const prec = clampNumber(this._config.precision, 2);
-    const thresholds = (this._config.show_classes ? (this._config.class_mode === "custom" ? this._config.custom_class_thresholds : (this._config.class_mode === "eu_space_heating" ? etaToScopThresholds(EU_TABLE1_ETA_S) : etaToScopThresholds(EU_TABLE2_ETA_S))) : null);
+    const prec = this._config.precision;
     
     return html`
       <div class="grid">
@@ -385,12 +518,12 @@ class CopScopCard extends LitElement {
           const m = cat?.periods?.[p.key] || {};
           return html`
             <div class="tile">
-              <div class="tileTop"><div class="tileLabel">${(p.kind === "scop" ? "SCOP " : "COP ") + p.label}</div>${thresholds ? this._badge(pickClass(m.ratio, thresholds), true) : nothing}</div>
+              <div class="tileTop"><div class="tileLabel">${periodLabel(this._config, p)}</div>${this._badge(pickClass(m.ratio, this._thresholds))}</div>
               <div class="value">${formatNum(m.ratio, prec)}</div>
               <div class="meta">
                 <div class="metaRow"><div>${t(this.hass, "produced", this._config)}:</div><div class="muted">${formatNum(m.produced_kwh, 2)} ${m.unit || "kWh"}</div></div>
                 <div class="metaRow"><div>${t(this.hass, "consumed", this._config)}:</div><div class="muted">${formatNum(m.consumed_kwh, 2)} ${m.unit || "kWh"}</div></div>
-                ${m.aux_total_kwh != null ? html`
+                ${m.aux1_kwh != null || m.aux2_kwh != null ? html`
                   ${cat.key === "total" ? html`
                     <div class="metaRow"><div>${t(this.hass, "aux_from", this._config)} (Top):</div><div class="muted">${formatNum(m.aux1_kwh, 2)} ${m.unit || "kWh"}</div></div>
                     <div class="metaRow"><div>${t(this.hass, "aux_from", this._config)} (TUV):</div><div class="muted">${formatNum(m.aux2_kwh, 2)} ${m.unit || "kWh"}</div></div>
@@ -409,7 +542,6 @@ class CopScopCard extends LitElement {
     if (!this._config) return nothing;
     const enabled = this._getEnabledCategories();
     const cat = (this._config.mode === "single") ? (this._data?.categories?.[this._selectedKey] || this._data?.categories?.[enabled?.[0]?.key]) : null;
-    const thresholds = (this._config.show_classes ? (this._config.class_mode === "custom" ? this._config.custom_class_thresholds : (this._config.class_mode === "eu_space_heating" ? etaToScopThresholds(EU_TABLE1_ETA_S) : etaToScopThresholds(EU_TABLE2_ETA_S))) : null);
 
     return html`
       <ha-card>
@@ -419,13 +551,13 @@ class CopScopCard extends LitElement {
           ${this._config.mode === "single" ? (cat ? this._renderTilesForCategory(cat) : nothing) : html`
             <div class="tableWrap">
               <table class="table">
-                <thead><tr><th class="colCat">${t(this.hass, "category", this._config)}</th>${PERIODS.map(p => html`<th class="colPeriodHeader" colspan="2">${(p.kind === "scop" ? "SCOP " : "COP ") + p.label}</th>`)}</tr></thead>
-                <tbody>${enabled.map(c => { const m = this._data?.categories?.[c.key]; return html`<tr><td>${c.name}</td>${PERIODS.map(p => html`<td class="colVal"><span class="cellVal">${formatNum(m?.periods?.[p.key]?.ratio, this._config.precision)}</span></td><td class="colCls"><span class="badgeCell">${thresholds ? this._badge(pickClass(m?.periods?.[p.key]?.ratio, thresholds), !!this._config.colorize_table_classes) : nothing}</span></td>`)}</tr>`; })}</tbody>
+                <thead><tr><th class="colCat">${t(this.hass, "category", this._config)}</th>${PERIODS.map(p => html`<th class="colPeriodHeader" colspan="2">${periodLabel(this._config, p)}</th>`)}</tr></thead>
+                <tbody>${enabled.map(c => { const m = this._data?.categories?.[c.key]; return html`<tr><td>${c.name}</td>${PERIODS.map(p => html`<td class="colVal"><span class="cellVal">${formatNum(m?.periods?.[p.key]?.ratio, this._config.precision)}</span></td><td class="colCls"><span class="badgeCell">${this._badge(pickClass(m?.periods?.[p.key]?.ratio, this._thresholds), !!this._config.colorize_table_classes)}</span></td>`)}</tr>`; })}</tbody>
               </table>
             </div>
           `}
-          ${this._warning ? html`<div class="err">${this._warning}</div>` : nothing}
-          ${this._error ? html`<div class="err">${this._error}</div>` : nothing}
+          ${this._warnings.map(([message, ids]) => html`<div class="err">${t(this.hass, message, this._config)} ${[...ids].join(", ")}</div>`)}
+          ${this._error ? html`<div class="err">${this._error === "missing_cfg" ? t(this.hass, "missing_cfg", this._config) : this._error}</div>` : nothing}
         </div>
       </ha-card>
     `;
@@ -448,7 +580,7 @@ class CopScopCardEditor extends LitElement {
     .badgePreview{ width: 100%; display:flex; justify-content:flex-end; align-items:center; gap: 10px; }
   `;
 
-  setConfig(config) { this._config = { ...DEFAULT_CONFIG, ...config }; }
+  setConfig(config) { this._config = normalizeConfig(config); }
 
   _setThreshold(cls, val) { const cfg = { ...this._config, custom_class_thresholds: { ...this._config.custom_class_thresholds, [cls]: clampNumber(val, 0) } }; fireEvent(this, "config-changed", { config: cfg }); }
   _setCategory(idx, patch) { const cats = [...this._config.categories]; cats[idx] = { ...cats[idx], ...patch }; fireEvent(this, "config-changed", { config: { ...this._config, categories: cats } }); }
@@ -469,7 +601,7 @@ class CopScopCardEditor extends LitElement {
             { name: "show_classes", selector: { boolean: {} } },
             { name: "colorize_table_classes", selector: { boolean: {} } },
             { name: "class_mode", selector: { select: { mode: "dropdown", options: [{ value: "none", label: t(this.hass, "class_none", this._config) }, { value: "custom", label: t(this.hass, "class_custom", this._config) }, { value: "eu_space_heating", label: t(this.hass, "class_eu", this._config) }, { value: "eu_space_heating_lowtemp", label: t(this.hass, "class_eu_lt", this._config) }] } } },
-          ]} @value-changed=${(e) => fireEvent(this, "config-changed", { config: e.detail.value })}></ha-form>
+          ]} @value-changed=${(e) => fireEvent(this, "config-changed", { config: { ...this._config, ...e.detail.value } })}></ha-form>
         </div>
         ${(this._config.show_classes && this._config.class_mode === "custom") ? html`<div class="box"><div class="head">${t(this.hass, "thresholds", this._config)}</div><div class="grid3">${classKeys.map(k => html`<ha-number-input .label=${k} .value=${this._config.custom_class_thresholds[k]} .min=${0} .max=${20} .step=${0.01} @value-changed=${(e) => this._setThreshold(k, e.detail.value)}></ha-number-input>`)}</div></div>` : nothing}
         <div class="box">
@@ -489,6 +621,7 @@ class CopScopCardEditor extends LitElement {
                 ...(c.key === "total" ? [{ name: "aux_entity2", label: t(this.hass, "add_aux2", this._config), selector: { entity: {} } }] : []),
                 ...(c.key === "total" ? [{ name: "aux2_scale", label: t(this.hass, "aux2_scale", this._config), selector: { number: { min: 0.000001, max: 1000000, step: 0.000001, mode: "box" } } }] : []),
                 { name: "aux_included", label: t(this.hass, "aux_included", this._config), selector: { boolean: {} } },
+                { name: "add_aux_heat", label: t(this.hass, "add_aux_heat", this._config), selector: { boolean: {} } },
               ]} @value-changed=${(e) => this._setCategory(idx, e.detail.value)}></ha-form>
               <div class="hr"></div>
             </div>
@@ -501,4 +634,4 @@ class CopScopCardEditor extends LitElement {
 customElements.define("cop-scop-card-editor", CopScopCardEditor);
 
 window.customCards = window.customCards || [];
-window.customCards.push({ type: "cop-scop-card", name: "COP/SCOP Card", description: "COP/SCOP statistics with local caching and aux heater settings.", preview: true });
+window.customCards.push({ type: "cop-scop-card", name: "COP/SCOP Card", description: "COP/SCOP statistics with configurable periods and auxiliary heater settings.", preview: true });
