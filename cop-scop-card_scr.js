@@ -4,8 +4,9 @@
 
 /* eslint-disable no-console */
 
-const CSC_VERSION = "1.5.0";
+const CSC_VERSION = "1.6.0";
 
+import { LANGUAGES, normLang, localize } from "./localize.js";
 import { LitElement, html, css, nothing } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
 
@@ -22,119 +23,6 @@ const fireEvent = (node, type, detail = {}) => {
 const clampNumber = (v, def) => {
   const n = Number(v);
   return Number.isFinite(n) ? n : def;
-};
-
-const normLang = (hass, config) => {
-  if (config?.language && config.language !== "auto") return config.language;
-  const l = String(hass?.language || "en").toLowerCase();
-  if (l.startsWith("cs")) return "cs";
-  return "en";
-};
-
-const STRINGS = {
-  cs: {
-    category: "Kategorie",
-    cop: "COP",
-    scop: "SCOP",
-    produced: "Δvýroba",
-    consumed: "Δspotřeba",
-    aux_from: "z toho přídavné topení",
-    aux_heating: "topení",
-    aux_dhw: "TUV",
-    aux_total: "přídavné (celkem)",
-    total_consumed: "Δspotřeba celkem",
-    missing_cfg: "Chybí konfigurace – nastav kategorie v editoru.",
-    loading: "Načítám…",
-    stats_warn: "Nepodařilo se získat statistiky pro některé entity. Zkontroluj long-term statistics (state_class total/total_increasing, device_class energy).",
-    mode_single: "Single",
-    mode_table: "Table",
-    show_class: "Zobrazovat energetickou třídu",
-    colorize_table: "Barvit třídy v tabulce",
-    class_mode: "Režim tříd",
-    class_custom: "Custom (prahy COP/SCOP)",
-    class_none: "None",
-    class_eu: "EU space heating (orientačně)",
-    class_eu_lt: "EU space heating LOW-TEMP (orientačně)",
-    thresholds: "Prahy tříd (min COP/SCOP)",
-    class_style: "Styl tříd (text + barva)",
-    add_aux: "Přídavné topení – entita",
-    add_aux2: "Přídavné topení #2 – entita",
-    aux_included: "Přídavné topení je již zahrnuto ve spotřebě",
-    add_aux_heat: "Přičíst teplo z přídavného topení, které snímač výroby neměří (COP 1)",
-    produced_entity: "Výroba – entita",
-    consumed_entity: "Spotřeba – entita",
-    produced_scale: "Výroba – scale override do kWh",
-    consumed_scale: "Spotřeba – scale override do kWh",
-    aux_scale: "Aux #1 – scale override do kWh",
-    aux2_scale: "Aux #2 – scale override do kWh",
-    unit_warning: "Některé entity mají nepodporovanou jednotku. Nastav ručně scale override do kWh.",
-    enabled: "Povoleno",
-    name: "Název",
-    refresh: "Refresh (min)",
-    precision: "Desetinná místa",
-    month_days: "Měsíc (dnů)",
-    year_days: "Rok (dnů)",
-    title: "Název",
-    display: "Zobrazení",
-    language: "Jazyk",
-    lang_auto: "Auto (dle HA)",
-    lang_cs: "Čeština",
-    lang_en: "English",
-  },
-  en: {
-    category: "Category",
-    cop: "COP",
-    scop: "SCOP",
-    produced: "Δproduced",
-    consumed: "Δconsumed",
-    aux_from: "of which aux heater",
-    aux_heating: "heating",
-    aux_dhw: "DHW",
-    aux_total: "aux (total)",
-    total_consumed: "Δconsumed total",
-    missing_cfg: "Missing config – set categories in the editor.",
-    loading: "Loading…",
-    stats_warn: "Unable to fetch statistics for some entities.",
-    mode_single: "Single",
-    mode_table: "Table",
-    show_class: "Show energy class",
-    colorize_table: "Colorize classes in table",
-    class_mode: "Class mode",
-    class_custom: "Custom (COP/SCOP thresholds)",
-    class_none: "None",
-    class_eu: "EU space heating (approx.)",
-    class_eu_lt: "EU space heating LOW-TEMP (approx.)",
-    thresholds: "Class thresholds (min COP/SCOP)",
-    class_style: "Class style (label + color)",
-    add_aux: "Aux heater – entity",
-    add_aux2: "Aux heater #2 – entity",
-    aux_included: "Aux heater already included in consumption",
-    add_aux_heat: "Add auxiliary heat missing from the production sensor (COP 1)",
-    produced_entity: "Produced – entity",
-    consumed_entity: "Consumed – entity",
-    produced_scale: "Produced scale override to kWh",
-    consumed_scale: "Consumed scale override to kWh",
-    aux_scale: "Aux #1 scale override to kWh",
-    aux2_scale: "Aux #2 scale override to kWh",
-    unit_warning: "Some entities use an unsupported unit. Set a manual scale override to kWh.",
-    enabled: "Enabled",
-    name: "Name",
-    refresh: "Refresh (min)",
-    precision: "Decimals",
-    month_days: "Month (days)",
-    year_days: "Year (days)",
-    title: "Title",
-    display: "Display",
-    language: "Language",
-    lang_auto: "Auto (HA)",
-    lang_cs: "Czech",
-    lang_en: "English",
-  },
-};
-
-const t = (hass, key, config) => {
-  const lang = normLang(hass, config);
-  return (STRINGS[lang] && STRINGS[lang][key]) || STRINGS.en[key] || key;
 };
 
 // -------------------- default config --------------------
@@ -172,7 +60,7 @@ const pickClass = (ratio, thresholds) => {
   return thresholds.find(([, threshold]) => ratio >= threshold)?.[0] ?? null;
 };
 
-const formatNum = (v, precision) => (v == null || !Number.isFinite(v)) ? "—" : Number(v).toFixed(precision);
+const numberFormatter = lang => (v, precision) => (v == null || !Number.isFinite(v)) ? "—" : v.toLocaleString(lang, { minimumFractionDigits: precision, maximumFractionDigits: precision, useGrouping: false });
 const ENERGY_UNIT_FACTORS = { wh: 0.001, kwh: 1, mwh: 1000 };
 const normalizeEnergyUnit = (unit) => String(unit || "").trim().toLowerCase().replace(/\s+/g, "");
 const finiteNumber = (value) => {
@@ -187,15 +75,20 @@ const parseScaleOverride = (value) => {
 };
 
 const PERIODS = [
-  { key: "day", label: "24h", days: 1, group: "hour" },
+  { key: "day", days: 1, group: "hour" },
   { key: "week", days: 7, group: "day" },
   { key: "month", daysCfg: "month_days", group: "day" },
   { key: "year", daysCfg: "year_days", group: "day" },
 ];
 
 const periodDays = (config, period) => period.days ?? config[period.daysCfg];
-const periodLabel = (config, period) =>
-  `${period.key === "year" ? "SCOP" : "COP"} ${period.label ?? `${periodDays(config, period)}d`}`;
+const periodLabel = (config, period, lang) => {
+  const hours = period.key === "day";
+  const duration = new Intl.NumberFormat(lang, {
+    style: "unit", unit: hours ? "hour" : "day", unitDisplay: "narrow"
+  }).format(hours ? 24 : periodDays(config, period));
+  return (period.key === "year" ? "SCOP " : "COP ") + duration;
+};
 
 const sumChangeFromStats = (points) => {
   if (!Array.isArray(points) || points.length === 0) return null;
@@ -216,15 +109,22 @@ const sumChangeFromStats = (points) => {
 };
 
 const DEFAULT_CONFIG = {
-  title: "Tepelné čerpadlo – COP/SCOP", language: "auto",
+  language: "auto",
   mode: "single", precision: 2, refresh_minutes: 60, month_days: 30, year_days: 365, show_classes: true, colorize_table_classes: true, class_mode: "custom",
   custom_class_thresholds: { ...DEFAULT_THRESHOLDS_CUSTOM }, class_colors: { ...DEFAULT_CLASS_COLORS }, class_labels: { ...DEFAULT_CLASS_LABELS },
   categories: [
-    { key: "dhw", name: "TUV", enabled: true, produced_entity: "", consumed_entity: "", aux_entity: "", aux_included: false, produced_scale: null, consumed_scale: null, aux_scale: null },
-    { key: "heating", name: "Topení", enabled: true, produced_entity: "", consumed_entity: "", aux_entity: "", aux_included: false, produced_scale: null, consumed_scale: null, aux_scale: null },
-    { key: "cooling", name: "Chlazení", enabled: true, produced_entity: "", consumed_entity: "", aux_entity: "", aux_included: false, produced_scale: null, consumed_scale: null, aux_scale: null },
-    { key: "total", name: "Celkem", enabled: true, produced_entity: "", consumed_entity: "", aux_entity: "", aux_entity2: "", aux_included: false, produced_scale: null, consumed_scale: null, aux_scale: null, aux2_scale: null },
+    { key: "dhw", enabled: true, produced_entity: "", consumed_entity: "", aux_entity: "", aux_included: false, produced_scale: null, consumed_scale: null, aux_scale: null },
+    { key: "heating", enabled: true, produced_entity: "", consumed_entity: "", aux_entity: "", aux_included: false, produced_scale: null, consumed_scale: null, aux_scale: null },
+    { key: "cooling", enabled: true, produced_entity: "", consumed_entity: "", aux_entity: "", aux_included: false, produced_scale: null, consumed_scale: null, aux_scale: null },
+    { key: "total", enabled: true, produced_entity: "", consumed_entity: "", aux_entity: "", aux_entity2: "", aux_included: false, produced_scale: null, consumed_scale: null, aux_scale: null, aux2_scale: null },
   ],
+};
+
+// Only translate built-in categories. Keep user-defined keys and names intact.
+const categoryName = (c, tr) => {
+  if (c.name != null) return c.name;
+  if (DEFAULT_CONFIG.categories.some(item => item.key === c.key)) return tr(c.key);
+  return c.key;
 };
 
 const boundedInteger = (value, fallback, min, max) => {
@@ -249,8 +149,7 @@ function normalizeConfig(config = {}) {
         if (!category || typeof category !== "object") return null;
         const matching = defaults.categories.find(({ key }) => key === category.key);
         const fallback = defaults.categories[index];
-        return { enabled: true, key: fallback?.key ?? `category_${index + 1}`, ...matching, ...category,
-          name: category.name ?? matching?.name ?? category.key ?? fallback?.name ?? `Category ${index + 1}` };
+        return { enabled: true, key: fallback?.key ?? `category_${index + 1}`, ...matching, ...category };
       }).filter(Boolean),
   };
 }
@@ -288,24 +187,24 @@ class CopScopCard extends LitElement {
   static styles = css`
     :host { display: block; color: var(--primary-text-color); }
     ha-card { overflow: hidden; }
-    .card { padding: 16px; }
+    .card { overflow-wrap: anywhere; padding: 16px; }
     .header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
     .title { font-size: 1.1rem; font-weight: 700; line-height: 1.2; }
     .muted { opacity: 0.72; }
     .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
-    select { background: var(--card-background-color, var(--ha-card-background, #1c1c1c)); color: var(--primary-text-color); border: 1px solid var(--divider-color); border-radius: 10px; padding: 8px 10px; font-size: 0.95rem; outline: none; }
+    select { background: var(--card-background-color, var(--ha-card-background, #1c1c1c)); color: var(--primary-text-color); border: 1px solid var(--divider-color); border-radius: 10px; padding: 8px 10px; font-size: 0.95rem; max-width: 100%; }
     .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
     @media (max-width: 800px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .tile { border: 1px solid var(--divider-color); border-radius: 14px; padding: 12px; background: rgba(255,255,255,0.02); min-height: 92px; display: flex; flex-direction: column; gap: 6px; }
-    .tileTop { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .tileTop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
     .tileLabel { font-size: 0.9rem; opacity: 0.85; }
     .value { font-size: 1.7rem; font-weight: 800; letter-spacing: 0.2px; line-height: 1.1; }
     .meta { margin-top: 2px; display: grid; gap: 4px; font-size: 0.82rem; opacity: 0.78; }
-    .metaRow{ display:flex; justify-content: space-between; gap: 10px; }
+    .metaRow{ display:flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; }
     .badge { border: 1px solid rgba(255,255,255,0.16); border-radius: 999px; padding: 2px 10px; font-size: 0.78rem; font-weight: 700; white-space: nowrap; color: rgba(0,0,0,0.85); }
     .err { border-radius: 12px; padding: 10px 12px; margin-top: 10px; border: 1px solid var(--divider-color); background: rgba(255,255,255,0.02); color: var(--error-color); font-size: 0.92rem; }
-    .tableWrap{ width: 100%; overflow: hidden; }
-    .table { width: 100%; border-collapse: collapse; font-size: 0.92rem; table-layout: fixed; }
+    .tableWrap{ width: 100%; overflow-x: auto; }
+    .table { width: 100%; min-width: 650px; border-collapse: collapse; font-size: 0.92rem; table-layout: fixed; }
     .table th, .table td { border-bottom: 1px solid var(--divider-color); padding: 12px 8px; vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .table th { font-weight: 700; opacity: 0.92; text-align: left; }
     .colCat { width: 140px; }
@@ -497,9 +396,9 @@ class CopScopCard extends LitElement {
         .filter(([, ids]) => ids.size);
       this._error = null;
       this._retryMs = FIRST_RETRY_MS;
-    } catch (error) {
+    } catch {
       if (generation !== this._generation) return;
-      this._error = error?.message || String(error);
+      this._error = "fetch_error";
       delay = this._retryMs;
       this._retryMs = Math.min(delay * 2, MAX_RETRY_MS);
     } finally {
@@ -511,25 +410,28 @@ class CopScopCard extends LitElement {
   }
 
   _renderTilesForCategory(cat) {
+    const lang = normLang(this.hass, this._config);
+    const formatNum = numberFormatter(lang);
+    const tr = localize(this.hass, this._config);
     const prec = this._config.precision;
-    
+
     return html`
       <div class="grid">
         ${PERIODS.map((p) => {
           const m = cat?.periods?.[p.key] || {};
           return html`
             <div class="tile">
-              <div class="tileTop"><div class="tileLabel">${periodLabel(this._config, p)}</div>${this._badge(pickClass(m.ratio, this._thresholds))}</div>
+              <div class="tileTop"><div class="tileLabel">${periodLabel(this._config, p, lang)}</div>${this._badge(pickClass(m.ratio, this._thresholds))}</div>
               <div class="value">${formatNum(m.ratio, prec)}</div>
               <div class="meta">
-                <div class="metaRow"><div>${t(this.hass, "produced", this._config)}:</div><div class="muted">${formatNum(m.produced_kwh, 2)} ${m.unit || "kWh"}</div></div>
-                <div class="metaRow"><div>${t(this.hass, "consumed", this._config)}:</div><div class="muted">${formatNum(m.consumed_kwh, 2)} ${m.unit || "kWh"}</div></div>
+                <div class="metaRow"><div>${tr("produced_entity")}:</div><div class="muted">${formatNum(m.produced_kwh, 2)} ${m.unit || "kWh"}</div></div>
+                <div class="metaRow"><div>${tr("consumed_entity")}:</div><div class="muted">${formatNum(m.consumed_kwh, 2)} ${m.unit || "kWh"}</div></div>
                 ${m.aux1_kwh != null || m.aux2_kwh != null ? html`
                   ${cat.key === "total" ? html`
-                    <div class="metaRow"><div>${t(this.hass, "aux_from", this._config)} (Top):</div><div class="muted">${formatNum(m.aux1_kwh, 2)} ${m.unit || "kWh"}</div></div>
-                    <div class="metaRow"><div>${t(this.hass, "aux_from", this._config)} (TUV):</div><div class="muted">${formatNum(m.aux2_kwh, 2)} ${m.unit || "kWh"}</div></div>
-                  ` : html`<div class="metaRow"><div>${t(this.hass, "aux_from", this._config)}:</div><div class="muted">${formatNum(m.aux_total_kwh, 2)} ${m.unit || "kWh"}</div></div>`}
-                  <div class="metaRow"><div>${t(this.hass, "total_consumed", this._config)}:</div><div class="muted">${formatNum(m.consumed_total_kwh, 2)} ${m.unit || "kWh"}</div></div>
+                    <div class="metaRow"><div>${tr("aux_entity")} (${tr("heating")}):</div><div class="muted">${formatNum(m.aux1_kwh, 2)} ${m.unit || "kWh"}</div></div>
+                    <div class="metaRow"><div>${tr("aux_entity")} (${tr("dhw")}):</div><div class="muted">${formatNum(m.aux2_kwh, 2)} ${m.unit || "kWh"}</div></div>
+                  ` : html`<div class="metaRow"><div>${tr("aux_entity")}:</div><div class="muted">${formatNum(m.aux_total_kwh, 2)} ${m.unit || "kWh"}</div></div>`}
+                  <div class="metaRow"><div>${tr("total_consumed")}:</div><div class="muted">${formatNum(m.consumed_total_kwh, 2)} ${m.unit || "kWh"}</div></div>
                 ` : nothing}
               </div>
             </div>
@@ -541,24 +443,27 @@ class CopScopCard extends LitElement {
 
   render() {
     if (!this._config) return nothing;
+    const lang = normLang(this.hass, this._config);
+    const formatNum = numberFormatter(lang);
+    const tr = localize(this.hass, this._config);
     const enabled = this._getEnabledCategories();
     const cat = (this._config.mode === "single") ? (this._data?.categories?.[this._selectedKey] || this._data?.categories?.[enabled?.[0]?.key]) : null;
 
     return html`
-      <ha-card>
+      <ha-card lang=${lang}>
         <div class="card">
-          <div class="header"><div class="title">${this._config.title}</div><div class="muted">${this._loading ? t(this.hass, "loading", this._config) : ""}</div></div>
-          ${(this._config.mode === "single" && enabled.length > 1) ? html`<div class="row"><div>${t(this.hass, "category", this._config)}:</div><select @change=${(e) => this._selectedKey = e.target.value} .value=${this._selectedKey}>${enabled.map(c => html`<option value=${c.key}>${c.name}</option>`)}</select></div>` : nothing}
+          <div class="header"><div class="title">${this._config.title ?? tr("pump") + " – COP/SCOP"}</div><div class="muted">${this._loading ? tr("loading") : ""}</div></div>
+          ${(this._config.mode === "single" && enabled.length > 1) ? html`<div class="row"><div>${tr("category")}:</div><select aria-label=${tr("category")} @change=${(e) => this._selectedKey = e.target.value} .value=${this._selectedKey}>${enabled.map(c => html`<option value=${c.key}>${categoryName(c, tr)}</option>`)}</select></div>` : nothing}
           ${this._config.mode === "single" ? (cat ? this._renderTilesForCategory(cat) : nothing) : html`
             <div class="tableWrap">
               <table class="table">
-                <thead><tr><th class="colCat">${t(this.hass, "category", this._config)}</th>${PERIODS.map(p => html`<th class="colPeriodHeader" colspan="2">${periodLabel(this._config, p)}</th>`)}</tr></thead>
-                <tbody>${enabled.map(c => { const m = this._data?.categories?.[c.key]; return html`<tr><td>${c.name}</td>${PERIODS.map(p => html`<td class="colVal"><span class="cellVal">${formatNum(m?.periods?.[p.key]?.ratio, this._config.precision)}</span></td><td class="colCls"><span class="badgeCell">${this._badge(pickClass(m?.periods?.[p.key]?.ratio, this._thresholds), !!this._config.colorize_table_classes)}</span></td>`)}</tr>`; })}</tbody>
+                <thead><tr><th class="colCat">${tr("category")}</th>${PERIODS.map(p => html`<th class="colPeriodHeader" colspan="2">${periodLabel(this._config, p, lang)}</th>`)}</tr></thead>
+                <tbody>${enabled.map(c => { const m = this._data?.categories?.[c.key]; return html`<tr><td title=${categoryName(c, tr)}>${categoryName(c, tr)}</td>${PERIODS.map(p => html`<td class="colVal"><span class="cellVal">${formatNum(m?.periods?.[p.key]?.ratio, this._config.precision)}</span></td><td class="colCls"><span class="badgeCell">${this._badge(pickClass(m?.periods?.[p.key]?.ratio, this._thresholds), !!this._config.colorize_table_classes)}</span></td>`)}</tr>`; })}</tbody>
               </table>
             </div>
           `}
-          ${this._warnings.map(([message, ids]) => html`<div class="err">${t(this.hass, message, this._config)} ${[...ids].join(", ")}</div>`)}
-          ${this._error ? html`<div class="err">${this._error === "missing_cfg" ? t(this.hass, "missing_cfg", this._config) : this._error}</div>` : nothing}
+          ${this._warnings.map(([message, ids]) => html`<div role="status" class="err">${tr(message)} ${[...ids].join(", ")}</div>`)}
+          ${this._error ? html`<div role="status" class="err">${tr(this._error)}</div>` : nothing}
         </div>
       </ha-card>
     `;
@@ -588,41 +493,45 @@ class CopScopCardEditor extends LitElement {
 
   render() {
     if (!this.hass || !this._config) return nothing;
+    const tr = localize(this.hass, this._config);
+    const names = new Intl.DisplayNames([normLang(this.hass, this._config)], { type: "language" });
+    const languages = LANGUAGES.map(value => ({ value, label: names.of(value) }));
+    const fieldLabel = field => field.label ?? tr(field.name);
     const classKeys = ["A+++","A++","A+","A","B","C","D","E","F","G"];
     return html`
       <div class="wrap">
         <div class="box">
-          <div class="head">${t(this.hass, "display", this._config)}</div>
-          <ha-form .hass=${this.hass} .data=${this._config} .schema=${[
+          <div class="head">${tr("display")}</div>
+          <ha-form .computeLabel=${fieldLabel} .hass=${this.hass} .data=${this._config} .schema=${[
             { name: "title", selector: { text: {} } },
-            { name: "language", selector: { select: { mode: "dropdown", options: [{ value: "auto", label: t(this.hass, "lang_auto", this._config) }, { value: "cs", label: t(this.hass, "lang_cs", this._config) }, { value: "en", label: t(this.hass, "lang_en", this._config) }] } } },
-            { name: "mode", selector: { select: { mode: "dropdown", options: [{ value: "single", label: t(this.hass, "mode_single", this._config) }, { value: "table", label: t(this.hass, "mode_table", this._config) }] } } },
+            { name: "language", selector: { select: { mode: "dropdown", options: [{ value: "auto", label: tr("lang_auto") }, ...languages] } } },
+            { name: "mode", selector: { select: { mode: "dropdown", options: [{ value: "single", label: tr("mode_single") }, { value: "table", label: tr("mode_table") }] } } },
             { name: "precision", selector: { number: { min: 0, max: 4, step: 1, mode: "box" } } },
             { name: "refresh_minutes", selector: { number: { min: 5, max: 240, step: 5, mode: "box" } } },
             { name: "show_classes", selector: { boolean: {} } },
             { name: "colorize_table_classes", selector: { boolean: {} } },
-            { name: "class_mode", selector: { select: { mode: "dropdown", options: [{ value: "none", label: t(this.hass, "class_none", this._config) }, { value: "custom", label: t(this.hass, "class_custom", this._config) }, { value: "eu_space_heating", label: t(this.hass, "class_eu", this._config) }, { value: "eu_space_heating_lowtemp", label: t(this.hass, "class_eu_lt", this._config) }] } } },
+            { name: "class_mode", selector: { select: { mode: "dropdown", options: [{ value: "none", label: tr("class_none") }, { value: "custom", label: tr("class_custom") }, { value: "eu_space_heating", label: tr("class_eu") }, { value: "eu_space_heating_lowtemp", label: tr("class_eu_lt") }] } } },
           ]} @value-changed=${(e) => fireEvent(this, "config-changed", { config: { ...this._config, ...e.detail.value } })}></ha-form>
         </div>
-        ${(this._config.show_classes && this._config.class_mode === "custom") ? html`<div class="box"><div class="head">${t(this.hass, "thresholds", this._config)}</div><div class="grid3">${classKeys.map(k => html`<ha-number-input .label=${k} .value=${this._config.custom_class_thresholds[k]} .min=${0} .max=${20} .step=${0.01} @value-changed=${(e) => this._setThreshold(k, e.detail.value)}></ha-number-input>`)}</div></div>` : nothing}
+        ${(this._config.show_classes && this._config.class_mode === "custom") ? html`<div class="box"><div class="head">${tr("thresholds")}</div><div class="grid3">${classKeys.map(k => html`<ha-number-input .label=${k} .value=${this._config.custom_class_thresholds[k]} .min=${0} .max=${20} .step=${0.01} @value-changed=${(e) => this._setThreshold(k, e.detail.value)}></ha-number-input>`)}</div></div>` : nothing}
         <div class="box">
-          <div class="head">${t(this.hass, "category", this._config)}</div>
+          <div class="head">${tr("category")}</div>
           ${(this._config.categories || []).map((c, idx) => html`
             <div class="catBox">
-              <b>${c.key.toUpperCase()}</b>
-              <ha-form .hass=${this.hass} .data=${c} .schema=${[
-                { name: "name", label: t(this.hass, "name", this._config), selector: { text: {} } },
-                { name: "enabled", label: t(this.hass, "enabled", this._config), selector: { boolean: {} } },
-                { name: "produced_entity", label: t(this.hass, "produced_entity", this._config), selector: { entity: {} } },
-                { name: "consumed_entity", label: t(this.hass, "consumed_entity", this._config), selector: { entity: {} } },
-                { name: "produced_scale", label: t(this.hass, "produced_scale", this._config), selector: { number: { min: 0.000001, max: 1000000, step: 0.000001, mode: "box" } } },
-                { name: "consumed_scale", label: t(this.hass, "consumed_scale", this._config), selector: { number: { min: 0.000001, max: 1000000, step: 0.000001, mode: "box" } } },
-                { name: "aux_entity", label: t(this.hass, "add_aux", this._config), selector: { entity: {} } },
-                { name: "aux_scale", label: t(this.hass, "aux_scale", this._config), selector: { number: { min: 0.000001, max: 1000000, step: 0.000001, mode: "box" } } },
-                ...(c.key === "total" ? [{ name: "aux_entity2", label: t(this.hass, "add_aux2", this._config), selector: { entity: {} } }] : []),
-                ...(c.key === "total" ? [{ name: "aux2_scale", label: t(this.hass, "aux2_scale", this._config), selector: { number: { min: 0.000001, max: 1000000, step: 0.000001, mode: "box" } } }] : []),
-                { name: "aux_included", label: t(this.hass, "aux_included", this._config), selector: { boolean: {} } },
-                { name: "add_aux_heat", label: t(this.hass, "add_aux_heat", this._config), selector: { boolean: {} } },
+              <b>${categoryName(c, tr)}</b>
+              <ha-form .computeLabel=${fieldLabel} .hass=${this.hass} .data=${c} .schema=${[
+                { name: "name", label: tr("name"), selector: { text: {} } },
+                { name: "enabled", label: tr("enabled"), selector: { boolean: {} } },
+                { name: "produced_entity", label: tr("produced_entity"), selector: { entity: {} } },
+                { name: "consumed_entity", label: tr("consumed_entity"), selector: { entity: {} } },
+                { name: "produced_scale", label: tr("produced_entity") + " – " + tr("scale"), selector: { number: { min: 0.000001, max: 1000000, step: 0.000001, mode: "box" } } },
+                { name: "consumed_scale", label: tr("consumed_entity") + " – " + tr("scale"), selector: { number: { min: 0.000001, max: 1000000, step: 0.000001, mode: "box" } } },
+                { name: "aux_entity", label: tr("aux_entity"), selector: { entity: {} } },
+                { name: "aux_scale", label: tr("aux_entity") + " – " + tr("scale"), selector: { number: { min: 0.000001, max: 1000000, step: 0.000001, mode: "box" } } },
+                ...(c.key === "total" ? [{ name: "aux_entity2", label: tr("aux_entity") + " 2", selector: { entity: {} } }] : []),
+                ...(c.key === "total" ? [{ name: "aux2_scale", label: tr("aux_entity") + " 2" + " – " + tr("scale"), selector: { number: { min: 0.000001, max: 1000000, step: 0.000001, mode: "box" } } }] : []),
+                { name: "aux_included", label: tr("aux_included"), selector: { boolean: {} } },
+                { name: "add_aux_heat", label: tr("add_aux_heat"), selector: { boolean: {} } },
               ]} @value-changed=${(e) => this._setCategory(idx, e.detail.value)}></ha-form>
               <div class="hr"></div>
             </div>
@@ -635,4 +544,10 @@ class CopScopCardEditor extends LitElement {
 customElements.define("cop-scop-card-editor", CopScopCardEditor);
 
 window.customCards = window.customCards || [];
-window.customCards.push({ type: "cop-scop-card", name: "COP/SCOP Card", description: "COP/SCOP statistics with configurable periods and auxiliary heater settings.", preview: true });
+const pickerText = key => localize(globalThis.document?.querySelector?.("home-assistant")?.hass)(key);
+window.customCards.push({
+  type: "cop-scop-card",
+  get name() { return pickerText("pump") + " – COP/SCOP"; },
+  get description() { return pickerText("description"); },
+  preview: true
+});
