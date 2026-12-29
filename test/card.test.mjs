@@ -141,3 +141,62 @@ test("backs off on failure and stops on detachment", async (t) => {
   t.mock.timers.tick(600000);
   assert.equal(calls, 3);
 });
+
+import { LANGUAGES, normLang, localize } from "../localize.js";
+import cs from "../translations/cs.json" with { type: "json" };
+
+test("language variants, explicit overrides and missing text", () => {
+  assert.equal(normLang({ language: "PT_br" }), "pt-BR");
+  assert.equal(normLang({ language: "pt-PT" }), "pt");
+  assert.equal(normLang({ language: "de-AT" }, { language: "auto" }), "de");
+  assert.equal(normLang({ language: "cs" }, { language: "en" }), "en");
+  assert.equal(localize({ language: "ja" })("pump"), "Heat pump");
+  const original = cs.pump;
+  try {
+    delete cs.pump;
+    assert.equal(localize({ language: "cs" })("pump"), "Heat pump");
+  } finally { cs.pump = original; }
+});
+
+// Inspect dynamic Lit bindings without requiring a browser or a running HA instance.
+function bindings(template) {
+  if (Array.isArray(template)) return template.flatMap(bindings);
+  if (template?._$litType$) return bindings(template.values);
+  return [template];
+}
+
+test("language changes update rendered messages and editor schemas", (t) => {
+  const card = makeCard(t, { mode: "table" });
+  const Editor = customElements.get("cop-scop-card-editor");
+  const editor = new Editor();
+  editor.setConfig({});
+  card._error = "fetch_error";
+  card._warnings = [["stats_warn", ["sensor.heat"]]];
+  for (const language of LANGUAGES) {
+    editor.hass = card.hass = { ...card.hass, language };
+    const tr = localize(card.hass);
+    const values = bindings(card.render());
+    for (const key of ["fetch_error", "stats_warn", "dhw"]) {
+      assert.ok(values.includes(tr(key)), language + " " + key);
+    }
+    const fields = bindings(editor.render());
+    assert.ok(fields.includes(tr("display")));
+    const options = fields.find(f => f?.name === "language").selector.select.options;
+    assert.deepEqual(options.map(o => o.value), ["auto", ...LANGUAGES]);
+    assert.ok(fields.some(f => f?.label === tr("add_aux_heat")));
+  }
+});
+
+test("switching languages preserves statistics and custom labels", async (t) => {
+  const card = makeCard(t, { show_classes: false, title: "My pump", categories: [{ ...category, name: "Tank" }] });
+  await card._fetchStatistics();
+  const data = card._data;
+  card.hass = { ...card.hass, language: "cs" };
+  assert.equal(card._data, data);
+  const values = bindings(card.render());
+  assert.ok(values.includes("My pump"));
+  assert.ok(values.includes("2,00"));
+  assert.ok(values.includes(cs.produced_entity));
+  card.setConfig({ mode: "table", categories: [{ ...category, name: "Tank" }] });
+  assert.ok(bindings(card.render()).includes("Tank"));
+});

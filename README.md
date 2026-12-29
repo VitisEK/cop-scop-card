@@ -30,6 +30,14 @@ It uses Home Assistant's **Long-Term Statistics** to calculate efficiency over d
     *   **Table**: Overview of all categories (Heating, DHW, Cooling, Total) in a compact table.
 *   **Visual Editor**: Fully configurable via the Lovelace UI editor.
 
+## Languages
+
+The card and visual editor follow Home Assistant’s language automatically (`language: auto`). Changes take effect without reloading. Select a language in the editor or set the YAML option, for example `language: pt-BR`, to override this behavior. Unsupported languages and missing translations fall back to English.
+
+Supported languages are English (`en`), German (`de`), Dutch (`nl`), French (`fr`), Spanish (`es`), Italian (`it`), Polish (`pl`), Czech (`cs`), Swedish (`sv`), European Portuguese (`pt`), Brazilian Portuguese (`pt-BR`), Norwegian Bokmål (`nb`), Danish (`da`), Finnish (`fi`) and Slovak (`sk`).
+
+Explicit titles, category names and class labels are preserved. Remove a saved `title` or category `name` to use the translated default, including defaults saved by older versions.
+
 ## Installation
 
 ### HACS (Recommended)
@@ -52,7 +60,7 @@ It uses Home Assistant's **Long-Term Statistics** to calculate efficiency over d
 
 1.  Open the Home Assistant dashboard where you want to display the card, such as **Overview**.
 2.  Select **Edit dashboard** (the pencil icon, or the three-dot menu on older versions).
-3.  Select **Add card** in the desired view or section, search for **COP/SCOP Card**, and select it.
+3.  Select **Add card** in the desired view or section, search for **COP/SCOP**, and select it.
 4.  Under **Category**, enable the categories you want and select the produced and consumed energy sensors for each. Both sensors need [long-term statistics](https://www.home-assistant.io/integrations/sensor/#state-class).
 5.  Select **Save**, then **Done**.
 
@@ -283,9 +291,15 @@ The card accepts 0–4 decimal places, a refresh interval of 5–240 minutes, an
 
 ## Development
 
-Use Node.js 24 and run `npm ci --ignore-scripts`. After editing `cop-scop-card_scr.js`, run `npm test` and `npm run build`. The latter bundles Lit into the single `cop-scop-card.js` file installed by HACS. CI runs `npm run check:dist` to verify that this file matches the source and locked dependencies.
+Use Node.js 24 and run `npm ci --ignore-scripts`. Edit translations in `translations/<language>.json` and run `npm run check:translations`. After changing source files or translations, run `npm test` and `npm run build`. The latter bundles Lit into the single `cop-scop-card.js` file installed by HACS. CI runs `npm run check:dist` to verify that this file matches the source and locked dependencies.
 
 ## Changelog
+
+### 1.6.0
+
+* Added automatic language switching and English fallback for the card and editor in 15 languages.
+* Localized period labels, numbers, configuration fields, warnings and errors.
+* Added translation completeness checks to CI.
 
 ### 1.5.0
 

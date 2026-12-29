@@ -6,7 +6,8 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "check:dist": "node scripts/build.mjs --check",
-    "test": "node --test"
+    "test": "node --test",
+    "check:translations": "node scripts/check-translations.mjs"
   },
   "dependencies": {
     "lit": "3.3.3"
