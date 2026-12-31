@@ -295,6 +295,11 @@ Use Node.js 24 and run `npm ci --ignore-scripts`. Edit translations in `translat
 
 ## Changelog
 
+### 1.7.0
+
+* Added a compact category overview that switches from tiles to a comparison table when the card has enough room.
+* Updated the single-category view to use one, two or four columns based on the card's width and keep energy values with their units.
+
 ### 1.6.0
 
 * Added automatic language switching and English fallback for the card and editor in 15 languages.
