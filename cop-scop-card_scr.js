@@ -4,7 +4,7 @@
 
 /* eslint-disable no-console */
 
-const CSC_VERSION = "1.6.0";
+const CSC_VERSION = "1.7.0";
 
 import { LANGUAGES, normLang, localize } from "./localize.js";
 import { LitElement, html, css, nothing } from "lit";
@@ -187,42 +187,40 @@ class CopScopCard extends LitElement {
   static styles = css`
     :host { display: block; color: var(--primary-text-color); }
     ha-card { overflow: hidden; }
-    .card { overflow-wrap: anywhere; padding: 16px; }
+    .card { container: cop-scop / inline-size; overflow-wrap: anywhere; padding: 12px clamp(8px, 2.4%, 12px); }
     .header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
-    .title { font-size: 1.1rem; font-weight: 700; line-height: 1.2; }
+    .title { margin: 0; font-size: 1.1rem; font-weight: 700; line-height: 1.2; }
     .muted { opacity: 0.72; }
-    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
-    select { background: var(--card-background-color, var(--ha-card-background, #1c1c1c)); color: var(--primary-text-color); border: 1px solid var(--divider-color); border-radius: 10px; padding: 8px 10px; font-size: 0.95rem; max-width: 100%; }
-    .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-    @media (max-width: 800px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    .tile { border: 1px solid var(--divider-color); border-radius: 14px; padding: 12px; background: rgba(255,255,255,0.02); min-height: 92px; display: flex; flex-direction: column; gap: 6px; }
-    .tileTop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-    .tileLabel { font-size: 0.9rem; opacity: 0.85; }
-    .value { font-size: 1.7rem; font-weight: 800; letter-spacing: 0.2px; line-height: 1.1; }
-    .meta { margin-top: 2px; display: grid; gap: 4px; font-size: 0.82rem; opacity: 0.78; }
-    .metaRow{ display:flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; }
-    .badge { border: 1px solid rgba(255,255,255,0.16); border-radius: 999px; padding: 2px 10px; font-size: 0.78rem; font-weight: 700; white-space: nowrap; color: rgba(0,0,0,0.85); }
+    .categoryPicker { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; max-inline-size: 240px; margin-block-end: 12px; }
+    select { background: var(--card-background-color, var(--ha-card-background, #1c1c1c)); color: var(--primary-text-color); border: 1px solid var(--divider-color); border-radius: 10px; padding: 8px 10px; font-size: 1rem; min-block-size: 44px; min-inline-size: 0; }
+    .grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .tile { border: 1px solid var(--divider-color); border-radius: 10px; padding: 9px; background: var(--secondary-background-color, transparent); }
+    .tileLabel { font-size: 0.9rem; color: var(--secondary-text-color, var(--primary-text-color)); }
+    .reading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+    .value { font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.25; }
+    .meta { margin: 7px 0 0; padding-block-start: 6px; border-block-start: 1px solid var(--divider-color); display: grid; gap: 4px; font-size: 0.82rem; }
+    .metaRow { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 6px; }
+    .metaRow dt { color: var(--secondary-text-color, var(--primary-text-color)); }
+    .metaRow dd { margin: 0; font-variant-numeric: tabular-nums; }
+    .badge { box-sizing: border-box; max-inline-size: 100%; border: 1px solid; border-radius: 999px; padding: 1px 6px; font-size: 0.78rem; font-weight: 700; }
     .err { border-radius: 12px; padding: 10px 12px; margin-top: 10px; border: 1px solid var(--divider-color); background: rgba(255,255,255,0.02); color: var(--error-color); font-size: 0.92rem; }
-    .tableWrap{ width: 100%; overflow-x: auto; }
-    .table { width: 100%; min-width: 650px; border-collapse: collapse; font-size: 0.92rem; table-layout: fixed; }
-    .table th, .table td { border-bottom: 1px solid var(--divider-color); padding: 12px 8px; vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .table th { font-weight: 700; opacity: 0.92; text-align: left; }
-    .colCat { width: 140px; }
-    .colPeriodHeader { text-align: center !important; }
-    .colVal { text-align: right; }
-    .colCls { text-align: left; width: 92px; }
-    .cellVal{ font-variant-numeric: tabular-nums; display: inline-block; min-width: 4.8ch; }
-    .badgeCell{ display: inline-flex; justify-content: flex-start; width: 100%; }
-    /* Mobile grid */
-    .mCats { display: grid; gap: 12px; }
-    .mCat { border-top: 1px solid rgba(255,255,255,0.08); padding-top: 10px; }
-    .mCat:first-child { border-top: none; padding-top: 0; }
-    .mCatTitle { font-weight: 800; margin: 2px 0 8px 2px; opacity: 0.95; }
-    .mGrid{ display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
-    .mTile{ border: 1px solid var(--divider-color); border-radius: 14px; background: rgba(255,255,255,0.02); padding: 10px 10px; display: grid; gap: 8px; }
-    .mTileTop{ display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-    .mTileLabel{ font-weight: 700; opacity: 0.8; }
-    .mTileVal{ font-size: 1.25rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+    .tableWrap { inline-size: 100%; overflow-x: auto; }
+    .table { inline-size: 100%; min-inline-size: 650px; border-collapse: collapse; font-size: 0.92rem; table-layout: fixed; }
+    .table th, .table td { border-block-end: 1px solid var(--divider-color); padding: 10px 6px; vertical-align: middle; text-align: start; }
+    .table .value { font-size: 1rem; }
+    .compactComparison { display: none; }
+    .categoryGroup + .categoryGroup { border-block-start: 1px solid var(--divider-color); margin-block-start: 12px; padding-block-start: 12px; }
+    .categoryTitle { font-size: 1rem; font-weight: 700; margin: 0 0 7px; }
+    @container cop-scop (width < 650px) {
+      .compactComparison { display: block; }
+      .tableWrap { display: none; }
+    }
+    @container cop-scop (min-width: 320px) {
+      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @container cop-scop (min-width: 650px) {
+      .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
   `;
 
   constructor() {
@@ -409,34 +407,84 @@ class CopScopCard extends LitElement {
     }
   }
 
-  _renderTilesForCategory(cat) {
-    const lang = normLang(this.hass, this._config);
-    const formatNum = numberFormatter(lang);
-    const tr = localize(this.hass, this._config);
-    const prec = this._config.precision;
+  _renderReading(ratio, formatNum, colorize) {
+    return html`
+      <div class="reading">
+        <strong class="value">${formatNum(ratio, this._config.precision)}</strong>
+        ${this._badge(pickClass(ratio, this._thresholds), colorize)}
+      </div>
+    `;
+  }
 
+  _renderEnergy(m, key, formatNum, tr) {
+    const row = (label, value) => html`
+      <div class="metaRow"><dt>${label}</dt><dd>${formatNum(value, 2)}&nbsp;${m.unit || "kWh"}</dd></div>
+    `;
+    return html`
+      <dl class="meta">
+        ${row(tr("produced_entity"), m.produced_kwh)}
+        ${row(tr("consumed_entity"), m.consumed_kwh)}
+        ${m.aux1_kwh != null || m.aux2_kwh != null ? html`
+          ${key === "total" ? html`
+            ${row(`${tr("aux_entity")} (${tr("heating")})`, m.aux1_kwh)}
+            ${row(`${tr("aux_entity")} (${tr("dhw")})`, m.aux2_kwh)}
+          ` : row(tr("aux_entity"), m.aux_total_kwh)}
+          ${row(tr("total_consumed"), m.consumed_total_kwh)}
+        ` : nothing}
+      </dl>
+    `;
+  }
+
+  _renderTiles(category, periods, formatNum, tr, detailed) {
     return html`
       <div class="grid">
-        ${PERIODS.map((p) => {
-          const m = cat?.periods?.[p.key] || {};
+        ${periods.map(({ key, label }) => {
+          const m = category?.periods?.[key] || {};
           return html`
             <div class="tile">
-              <div class="tileTop"><div class="tileLabel">${periodLabel(this._config, p, lang)}</div>${this._badge(pickClass(m.ratio, this._thresholds))}</div>
-              <div class="value">${formatNum(m.ratio, prec)}</div>
-              <div class="meta">
-                <div class="metaRow"><div>${tr("produced_entity")}:</div><div class="muted">${formatNum(m.produced_kwh, 2)} ${m.unit || "kWh"}</div></div>
-                <div class="metaRow"><div>${tr("consumed_entity")}:</div><div class="muted">${formatNum(m.consumed_kwh, 2)} ${m.unit || "kWh"}</div></div>
-                ${m.aux1_kwh != null || m.aux2_kwh != null ? html`
-                  ${cat.key === "total" ? html`
-                    <div class="metaRow"><div>${tr("aux_entity")} (${tr("heating")}):</div><div class="muted">${formatNum(m.aux1_kwh, 2)} ${m.unit || "kWh"}</div></div>
-                    <div class="metaRow"><div>${tr("aux_entity")} (${tr("dhw")}):</div><div class="muted">${formatNum(m.aux2_kwh, 2)} ${m.unit || "kWh"}</div></div>
-                  ` : html`<div class="metaRow"><div>${tr("aux_entity")}:</div><div class="muted">${formatNum(m.aux_total_kwh, 2)} ${m.unit || "kWh"}</div></div>`}
-                  <div class="metaRow"><div>${tr("total_consumed")}:</div><div class="muted">${formatNum(m.consumed_total_kwh, 2)} ${m.unit || "kWh"}</div></div>
-                ` : nothing}
-              </div>
+              <div class="tileLabel">${label}</div>
+              ${this._renderReading(m.ratio, formatNum, detailed || Boolean(this._config.colorize_table_classes))}
+              ${detailed ? this._renderEnergy(m, category.key, formatNum, tr) : nothing}
             </div>
           `;
         })}
+      </div>
+    `;
+  }
+
+  _renderComparison(categories, periods, formatNum, tr) {
+    return html`
+      <div class="compactComparison">
+        ${categories.map(({ key, name }) => html`
+          <section class="categoryGroup">
+            <h3 class="categoryTitle">${name}</h3>
+            ${this._renderTiles(this._data?.categories?.[key], periods, formatNum, tr, false)}
+          </section>
+        `)}
+      </div>
+      <div class="tableWrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th scope="col">${tr("category")}</th>
+              ${periods.map(({ label }) => html`<th scope="col">${label}</th>`)}
+            </tr>
+          </thead>
+          <tbody>
+            ${categories.map(({ key, name }) => html`
+              <tr>
+                <th scope="row">${name}</th>
+                ${periods.map(period => html`
+                  <td>${this._renderReading(
+                    this._data?.categories?.[key]?.periods?.[period.key]?.ratio,
+                    formatNum,
+                    Boolean(this._config.colorize_table_classes)
+                  )}</td>
+                `)}
+              </tr>
+            `)}
+          </tbody>
+        </table>
       </div>
     `;
   }
@@ -446,22 +494,26 @@ class CopScopCard extends LitElement {
     const lang = normLang(this.hass, this._config);
     const formatNum = numberFormatter(lang);
     const tr = localize(this.hass, this._config);
-    const enabled = this._getEnabledCategories();
-    const cat = (this._config.mode === "single") ? (this._data?.categories?.[this._selectedKey] || this._data?.categories?.[enabled?.[0]?.key]) : null;
+    const categories = this._getEnabledCategories().map(c => ({ key: c.key, name: categoryName(c, tr) }));
+    const periods = PERIODS.map(p => ({ key: p.key, label: periodLabel(this._config, p, lang) }));
+    const single = this._config.mode === "single";
+    const cat = this._data?.categories?.[this._selectedKey] || this._data?.categories?.[categories[0]?.key];
 
     return html`
       <ha-card lang=${lang}>
         <div class="card">
-          <div class="header"><div class="title">${this._config.title ?? tr("pump") + " – COP/SCOP"}</div><div class="muted">${this._loading ? tr("loading") : ""}</div></div>
-          ${(this._config.mode === "single" && enabled.length > 1) ? html`<div class="row"><div>${tr("category")}:</div><select aria-label=${tr("category")} @change=${(e) => this._selectedKey = e.target.value} .value=${this._selectedKey}>${enabled.map(c => html`<option value=${c.key}>${categoryName(c, tr)}</option>`)}</select></div>` : nothing}
-          ${this._config.mode === "single" ? (cat ? this._renderTilesForCategory(cat) : nothing) : html`
-            <div class="tableWrap">
-              <table class="table">
-                <thead><tr><th class="colCat">${tr("category")}</th>${PERIODS.map(p => html`<th class="colPeriodHeader" colspan="2">${periodLabel(this._config, p, lang)}</th>`)}</tr></thead>
-                <tbody>${enabled.map(c => { const m = this._data?.categories?.[c.key]; return html`<tr><td title=${categoryName(c, tr)}>${categoryName(c, tr)}</td>${PERIODS.map(p => html`<td class="colVal"><span class="cellVal">${formatNum(m?.periods?.[p.key]?.ratio, this._config.precision)}</span></td><td class="colCls"><span class="badgeCell">${this._badge(pickClass(m?.periods?.[p.key]?.ratio, this._thresholds), !!this._config.colorize_table_classes)}</span></td>`)}</tr>`; })}</tbody>
-              </table>
-            </div>
-          `}
+          <div class="header"><h2 class="title">${this._config.title ?? tr("pump") + " – COP/SCOP"}</h2><div class="muted">${this._loading ? tr("loading") : ""}</div></div>
+          ${single && categories.length > 1 ? html`
+            <label class="categoryPicker">
+              <span>${tr("category")}</span>
+              <select @change=${(e) => this._selectedKey = e.target.value} .value=${this._selectedKey}>
+                ${categories.map(({ key, name }) => html`<option value=${key}>${name}</option>`)}
+              </select>
+            </label>
+          ` : nothing}
+          ${single
+            ? (cat ? this._renderTiles(cat, periods, formatNum, tr, true) : nothing)
+            : this._renderComparison(categories, periods, formatNum, tr)}
           ${this._warnings.map(([message, ids]) => html`<div role="status" class="err">${tr(message)} ${[...ids].join(", ")}</div>`)}
           ${this._error ? html`<div role="status" class="err">${tr(this._error)}</div>` : nothing}
         </div>
